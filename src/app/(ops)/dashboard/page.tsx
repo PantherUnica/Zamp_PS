@@ -72,26 +72,6 @@ export default async function Dashboard() {
         })}
       </section>
 
-      <Panel title="Live pipeline" meta={`${d.counts.total} vendors${median ? ` · median ${median} to approval` : ""}`} className="mb-6">
-        <Pipeline stages={JOURNEY.map((label, i) => ({ label, vendors: d.vendors.filter((v) => v.stage.step === i).map((v) => ({ id: v.id, name: v.company_name, tone: v.stage.tone, status: v.stage.label })) }))} />
-      </Panel>
-
-      <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
-        <Panel title="Verification health" meta="Last 7 days">
-          <HealthGauge value={m.health} runs={m.runs} />
-        </Panel>
-        <Panel title="Checks run" meta="Last 7 days">
-          <CheckDonut checks={m.checks} />
-        </Panel>
-        <Panel title="What the agent caught" meta={`${m.flagsCaught} flag${m.flagsCaught === 1 ? "" : "s"}`} className="md:col-span-2 lg:col-span-1">
-          <CaughtBars items={m.caught} />
-        </Panel>
-      </div>
-
-      <Panel title="Flags caught this week" meta="Scored on catching problems, never on approvals" className="mb-6">
-        <Scoreboard team={m.team} meId={me.id} />
-      </Panel>
-
       <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Panel title="Needs your attention" meta={me.role === "sales" ? "Your vendors" : "Team-wide"}>
           {d.attention.length === 0 ? (
@@ -119,6 +99,28 @@ export default async function Dashboard() {
         </Panel>
       </div>
 
+      <Panel title="Live pipeline" meta={`${d.counts.total} vendors${median ? ` · median ${median} to approval` : ""}`} className="mb-6">
+        <Pipeline stages={JOURNEY.map((label, i) => ({ label, vendors: d.vendors.filter((v) => v.stage.step === i).map((v) => ({ id: v.id, name: v.company_name, tone: v.stage.tone, status: v.stage.label })) }))} />
+      </Panel>
+
+      <h2 className="mt-10 mb-4 flex items-baseline gap-3 text-[18px] font-semibold tracking-[-0.02em]">This week<span className="text-sm font-normal text-muted">How verification is going and what the agent caught</span></h2>
+      <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
+        <Panel title="Verification health" meta="Last 7 days">
+          <HealthGauge value={m.health} runs={m.runs} />
+        </Panel>
+        <Panel title="Checks run" meta="Last 7 days">
+          <CheckDonut checks={m.checks} />
+        </Panel>
+        <Panel title="What the agent caught" meta={`${m.flagsCaught} flag${m.flagsCaught === 1 ? "" : "s"}`} className="md:col-span-2 lg:col-span-1">
+          <CaughtBars items={m.caught} />
+        </Panel>
+      </div>
+
+      <Panel title="Flags caught this week" meta="Scored on catching problems, never on approvals" className="mb-6">
+        <Scoreboard team={m.team} meId={me.id} />
+      </Panel>
+
+      <h2 className="mt-10 mb-4 flex items-baseline gap-3 text-[18px] font-semibold tracking-[-0.02em]">Recent activity<span className="text-sm font-normal text-muted">Runs, emails and calls</span></h2>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Panel title="Agent runs" meta="Every verification, stage by stage">
           {d.runs.length === 0 ? (

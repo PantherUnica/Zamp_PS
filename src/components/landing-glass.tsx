@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VendorLinkLine } from "./landing";
 
 /**
  * The landing hero's "warm glass" scene, after the brand renders: a frosted New Vendor card,
@@ -107,21 +108,13 @@ export function HeroCopy() {
         <Link href="/login" data-cursor="Sign in" className="inline-flex h-12 items-center gap-2 rounded-full bg-accent px-7 text-[14px] font-semibold text-white shadow-[0_10px_24px_-8px_rgba(234,88,12,0.7)] transition-transform hover:-translate-y-0.5 hover:bg-accent-hover">
           Open the workspace <span aria-hidden>→</span>
         </Link>
-        <a href="#vendors" className="glass inline-flex h-12 items-center rounded-full px-6 text-[14px] font-semibold transition-colors hover:text-accent-hover">I&apos;m a vendor</a>
       </div>
-      <dl className="anim-rise delay-4 mt-10 grid max-w-[460px] grid-cols-3 gap-3">
-        {[
-          ["8", "verification stages"],
-          ["4", "evidence sources"],
-          ["0", "auto-approvals"],
-        ].map(([n, l]) => (
-          <div key={l} className="glass rounded-[14px] px-3 py-3">
-            <dt className="sr-only">{l}</dt>
-            <dd className="text-[26px] leading-none font-bold tracking-[-0.04em] text-accent">{n}</dd>
-            <dd className="mt-1 text-[12px] leading-tight text-muted">{l}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* The vendor's only job here: open the link from their email. */}
+      <div className="anim-rise delay-3 glass mt-6 max-w-[460px] rounded-[16px] px-4 pt-3 pb-2">
+        <div className="text-[13px] font-semibold">Invited as a vendor?</div>
+        <div className="text-[12px] text-muted">Paste the link from your invitation email. No account needed.</div>
+        <VendorLinkLine id="link-hero" />
+      </div>
     </div>
   );
 }

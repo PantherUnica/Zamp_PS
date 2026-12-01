@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { decide, stageCrosscheck, stageExternal, stageIntake, stageRead, stageRisk, stageValidate, type EngineContext } from "../src/lib/rules/engine";
 import type { IfscLookup } from "../src/lib/rules/external";
 import { SAMPLE_CASES } from "../src/lib/samples";
+import { fillOffline } from "../src/lib/autofill";
 import { validateGstin, validatePan, validateIfsc, normalizePhone, validateCin, validateLlpin, pincodeMatchesState } from "../src/lib/rules/validators";
 import { EXTRACT_FIELDS, type Extraction, type Finding, type Slot, type SubmissionData } from "../src/lib/types";
 
@@ -149,6 +150,21 @@ test("blurry GST certificate → clearer copy requested, value not used", () => 
   const d = run("happy", docs);
   assert.ok(codes(d).includes("fixable:UNCLEAR_DOCUMENT"));
   assert.ok(!codes(d).includes("review:GSTIN_DOCUMENT_CONFLICT"));
+});
+test("auto-fill: fills only empty fields, derives PAN/state/type, never overwrites", () => {
+  const empty = { legal_name: "", constitution: "", city: "Pune", state: "", gstin: "", pan: "", contact_email: "", bank: { account_holder: "", ifsc: "" } };
+  const { next, filled } = fillOffline(empty, { legal_name: "Lakshmi Hardware", city: "Madurai", contact_email: "a@b.in", gstin: "33AQZPL4821K1Z5", notes: "internal" });
+  assert.equal(next.city, "Pune"); // typed value kept
+  assert.equal(next.legal_name, "Lakshmi Hardware");
+  assert.equal(next.pan, "AQZPL4821K"); // from GSTIN
+  assert.equal(next.state, "33"); // from GSTIN
+  assert.equal(next.constitution, "proprietorship"); // P is the only individual PAN type
+  assert.equal(next.bank.account_holder, "Lakshmi Hardware");
+  assert.ok(!("notes" in next)); // keys the form doesn't have are ignored
+  assert.equal(filled, 7);
+  assert.equal(empty.legal_name, ""); // input not mutated
+  const company = fillOffline({ constitution: "", pan: "AABCN1234F", bank: { account_holder: "x" } }, {});
+  assert.equal(company.next.constitution, ""); // C fits three company types, so the vendor chooses
 });
 
 console.log(`\n${passed} passed`);

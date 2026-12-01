@@ -15,7 +15,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/v/[token]">) {
     const db = admin();
     const version = draftVersion(sub);
     const [{ data: vendor }, { data: latest }, docs, { data: req }, { data: run }] = await Promise.all([
-      sub.vendor_id ? db.from("vendors").select("company_name, owner:profiles!vendors_owner_id_fkey(full_name, email)").eq("id", sub.vendor_id).maybeSingle() : Promise.resolve({ data: null }),
+      sub.vendor_id ? db.from("vendors").select("company_name, contact_name, contact_email, contact_phone, city, supplies, prefill, owner:profiles!vendors_owner_id_fkey(full_name, email)").eq("id", sub.vendor_id).maybeSingle() : Promise.resolve({ data: null }),
       db.from("submission_versions").select("data").eq("submission_id", sub.id).order("version", { ascending: false }).limit(1),
       currentDocuments(db, sub.id, version),
       db.from("info_requests").select("items, created_at").eq("submission_id", sub.id).eq("status", "open").order("created_at", { ascending: false }).limit(1),
@@ -34,6 +34,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/v/[token]">) {
       company: vendor?.company_name ?? sub.legal_name,
       contact: owner ? { name: owner.full_name, email: owner.email } : null,
       data: { ...((latest?.[0]?.data as object) ?? {}), ...(sub.draft_data ?? {}) },
+      // What sales already captured about this vendor (form, calls), offered via "Auto-fill". Never notes or risk.
+      known: vendor
+        ? Object.fromEntries(
+            Object.entries({ legal_name: vendor.company_name, contact_name: vendor.contact_name, contact_email: vendor.contact_email, contact_phone: vendor.contact_phone, city: vendor.city, supplies: vendor.supplies, ...((vendor.prefill as object) ?? {}) }).filter(([, v]) => typeof v === "string" && v),
+          )
+        : {},
       draftSavedAt: sub.draft_saved_at,
       submittedAt: sub.submitted_at,
       version,

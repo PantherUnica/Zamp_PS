@@ -4,8 +4,9 @@ import { browserClient } from "@/lib/supabase/browser";
 import { ACCOUNT_TYPES, CONSTITUTIONS, DOCS, isCompany, requiredSlots, STATES } from "@/lib/india";
 import { ALLOWED_MIME, MAX_FILE_BYTES, fieldHint, submissionDataSchema } from "@/lib/schema";
 import { SAMPLE_CASES, sampleFor } from "@/lib/samples";
+import { fillOffline } from "@/lib/autofill";
 import { SLOTS, type Constitution, type Slot } from "@/lib/types";
-import { Alert, Check, FileIcon, Lock, Upload } from "./icons";
+import { Alert, Check, FileIcon, Lock, Spark, Upload } from "./icons";
 import { Button, Chip } from "./ui";
 import { fmtAge, fmtBytes, fmtDate } from "./format";
 
@@ -15,6 +16,7 @@ interface PortalView {
   company: string;
   contact: { name: string | null; email: string } | null;
   data: Record<string, unknown>;
+  known?: Record<string, string>;
   draftSavedAt: string | null;
   submittedAt: string | null;
   version: number;
@@ -158,6 +160,8 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmMissing, setConfirmMissing] = useState<Slot[] | null>(null);
   const [ifscInfo, setIfscInfo] = useState<string | null>(null);
+  const [autoMsg, setAutoMsg] = useState<string | null>(null);
+  const [autoBusy, setAutoBusy] = useState(false);
   const dirty = useRef(false);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -264,6 +268,49 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
     if (res.ok) setDocs((d) => d.filter((x) => x.id !== id));
   }
 
+  /**
+   * Fills only EMPTY fields across every step: the offline rules in fillOffline, then PIN → city and
+   * state (India Post) and IFSC → bank and branch (Razorpay). Never overwrites typed values.
+   */
+  async function autofill() {
+    setAutoBusy(true);
+    const { next, filled } = fillOffline(form, view.known ?? {});
+    let n = filled;
+    const flat = next as unknown as Record<string, string>;
+    const bank = next.bank as unknown as Record<string, string>;
+    const put = (k: string, v?: string | null) => { if (v && !flat[k]) { flat[k] = v; n++; } };
+    const putBank = (k: string, v?: string | null) => { if (v && !bank[k]) { bank[k] = v; n++; } };
+
+    // Public lookups are conveniences: on any failure we just skip them.
+    const lookups: Promise<void>[] = [];
+    if (/^\d{6}$/.test(next.pincode) && (!next.city || !next.state))
+      lookups.push(
+        fetch(`https://api.postalpincode.in/pincode/${next.pincode}`).then(async (r) => {
+          const po = (await r.json())?.[0]?.PostOffice?.[0];
+          if (!po) return;
+          put("city", po.District);
+          put("state", STATES.find((x) => x.name.toLowerCase() === String(po.State).toLowerCase())?.code);
+        }).catch(() => {}),
+      );
+    if (/^[A-Z]{4}0[A-Z0-9]{6}$/.test(next.bank.ifsc) && (!next.bank.bank_name || !next.bank.branch))
+      lookups.push(
+        fetch(`https://ifsc.razorpay.com/${next.bank.ifsc}`).then(async (r) => {
+          if (!r.ok) return;
+          const j = await r.json();
+          putBank("bank_name", j.BANK);
+          putBank("branch", `${j.BRANCH}, ${j.CITY}`);
+        }).catch(() => {}),
+      );
+    await Promise.all(lookups);
+
+    if (n) {
+      dirty.current = true;
+      setForm(next);
+    }
+    setAutoMsg(n ? `Filled ${n} field${n > 1 ? "s" : ""} across the form. Please check each step before submitting.` : "Nothing new to fill. Add your GSTIN, PIN code or IFSC and we can fill more for you.");
+    setAutoBusy(false);
+  }
+
   async function fillDemo(sampleId: string, round: "first" | "fix") {
     const s = SAMPLE_CASES.find((x) => x.id === sampleId);
     if (!s) return;
@@ -291,8 +338,9 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
   const progress = STEPS.slice(0, 5).map((s, i) => (i === 4 ? missingDocs.length === 0 : s.fields.filter((f) => !["trade_name", "cin", "llpin", "udyam", "supplies", "designation", "bank.bank_name", "bank.branch", "bank.account_type"].includes(f)).every((f) => (f === "confirm_account" ? confirmAcct : f.startsWith("bank.") ? form.bank[f.slice(5) as keyof Form["bank"]] : form[f as keyof Form]))));
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[220px_1fr]">
-      <div ref={topRef} className="hidden lg:block" />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[200px_minmax(0,760px)] lg:justify-center lg:gap-12">
+      {/* Scroll target only: absolute so it never takes a grid column on desktop. */}
+      <div ref={topRef} className="hidden lg:absolute lg:block" />
       <aside className="lg:sticky lg:top-8 lg:self-start">
         <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5">
           {STEPS.map((s, i) => (
@@ -338,12 +386,20 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
           </section>
         )}
 
+        <div className="glass mb-4 flex flex-col gap-3 rounded-[16px] bg-gradient-to-r from-accent-soft/80 to-white/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-semibold"><Spark className="size-4 text-accent" /> Save time with auto-fill</div>
+            <p className="mt-0.5 text-xs text-ink-2" aria-live="polite">{autoMsg ?? "Fills empty fields from what you've already shared with us, your GSTIN, PIN code and IFSC. Nothing you've typed is changed."}</p>
+          </div>
+          <Button variant="primary" size="sm" className="shrink-0" disabled={autoBusy} onClick={autofill}>{autoBusy ? "Filling…" : "Auto-fill form"}</Button>
+        </div>
+
         <div key={step} className="anim-fade glass rounded-[16px]">
-          <header className="border-b border-line px-5 py-4 sm:px-6">
-            <p className="text-xs text-muted">Step {step + 1} of {STEPS.length}</p>
-            <h2 className="mt-0.5 text-md font-semibold">{STEPS[step].label}</h2>
+          <header className="border-b border-line px-5 py-4 sm:px-6 lg:px-10 lg:pt-8 lg:pb-6">
+            <p className="text-xs text-muted lg:font-semibold lg:uppercase lg:tracking-[0.04em] lg:text-accent">Step {step + 1} of {STEPS.length}</p>
+            <h2 className="mt-0.5 text-md font-semibold lg:mt-1 lg:text-[24px] lg:tracking-[-0.02em]">{STEPS[step].label}</h2>
           </header>
-          <div className="grid gap-5 px-5 py-6 sm:px-6">
+          <div className="grid gap-5 px-5 py-6 sm:px-6 lg:gap-7 lg:px-10 lg:py-9">
             {step === 0 && (
               <>
                 <F label="Registered legal name" hint="Exactly as on your GST and PAN documents" error={errors.legal_name} highlight={requested.has("legal_name")}>
@@ -355,7 +411,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
                 <F label="Type of business" error={errors.constitution}>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {CONSTITUTIONS.map((c) => (
-                      <label key={c.value} className={`t-colors flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2.5 text-sm ${form.constitution === c.value ? "border-ink bg-subtle" : "border-line-strong hover:bg-accent-soft/70"}`}>
+                      <label key={c.value} className={`t-colors flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2.5 text-sm lg:rounded-[10px] lg:bg-white lg:px-4 lg:py-3.5 ${form.constitution === c.value ? "border-ink bg-subtle lg:border-accent lg:bg-accent-soft" : "border-line-strong hover:bg-accent-soft/70"}`}>
                         <input type="radio" name="constitution" checked={form.constitution === c.value} onChange={() => update({ constitution: c.value })} className="accent-[var(--color-accent)]" />
                         {c.label}
                       </label>
@@ -377,7 +433,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
                 <F label="Registered address" error={errors.address_line}>
                   <input value={form.address_line} onChange={(e) => update({ address_line: e.target.value })} className={big(errors.address_line)} autoComplete="street-address" />
                 </F>
-                <div className="grid gap-5 sm:grid-cols-3">
+                <div className="grid gap-5 lg:gap-x-6 lg:gap-y-7 sm:grid-cols-3">
                   <F label="City" error={errors.city}><input value={form.city} onChange={(e) => update({ city: e.target.value })} className={big(errors.city)} autoComplete="address-level2" /></F>
                   <F label="State" error={errors.state}>
                     <select value={form.state} onChange={(e) => update({ state: e.target.value })} className={big(errors.state)}>
@@ -387,7 +443,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
                   </F>
                   <V label="PIN code" field="pincode" value={form.pincode} onChange={(v) => update({ pincode: v.replace(/\D/g, "").slice(0, 6) })} error={errors.pincode} touched={touched} touch={touch} inputMode="numeric" mono />
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 lg:gap-x-6 lg:gap-y-7 sm:grid-cols-2">
                   <F label="Contact person" error={errors.contact_name}><input value={form.contact_name} onChange={(e) => update({ contact_name: e.target.value })} className={big(errors.contact_name)} autoComplete="name" /></F>
                   <F label="Designation" optional><input value={form.designation} onChange={(e) => update({ designation: e.target.value })} className={big()} /></F>
                   <F label="Email" error={errors.contact_email} hint="We send updates about this registration here"><input type="email" value={form.contact_email} onChange={(e) => update({ contact_email: e.target.value })} className={big(errors.contact_email)} autoComplete="email" /></F>
@@ -412,7 +468,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
                 <F label="Account holder name" hint="Must be the business itself. Payments to other accounts are not allowed" error={errors["bank.account_holder"]} highlight={requested.has("bank")}>
                   <input value={form.bank.account_holder} onChange={(e) => updateBank({ account_holder: e.target.value })} className={big(errors["bank.account_holder"])} />
                 </F>
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 lg:gap-x-6 lg:gap-y-7 sm:grid-cols-2">
                   <V label="Account number" field="account_number" value={form.bank.account_number} onChange={(v) => updateBank({ account_number: v.replace(/\D/g, "").slice(0, 18) })} error={errors["bank.account_number"]} touched={touched} touch={touch} inputMode="numeric" mono />
                   <F label="Confirm account number" error={errors.confirm_account ?? (touched.has("confirm") && confirmAcct && confirmAcct !== form.bank.account_number ? "Account numbers do not match" : undefined)}>
                     <input value={confirmAcct} onChange={(e) => { setConfirmAcct(e.target.value.replace(/\D/g, "").slice(0, 18)); setErrors((x) => ({ ...x, confirm_account: "" })); }} onBlur={() => touch("confirm")} onPaste={(e) => e.preventDefault()} inputMode="numeric" className={`${big(errors.confirm_account)} mono`} autoComplete="off" />
@@ -443,7 +499,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
                   counter={11}
                   extra={ifscInfo && <span className={`mt-1 block text-xs ${ifscInfo.startsWith("We couldn") ? "text-accent" : "text-ok"}`}>{ifscInfo}</span>}
                 />
-                <div className="grid gap-5 sm:grid-cols-3">
+                <div className="grid gap-5 lg:gap-x-6 lg:gap-y-7 sm:grid-cols-3">
                   <F label="Bank" optional><input value={form.bank.bank_name} onChange={(e) => updateBank({ bank_name: e.target.value })} className={big()} /></F>
                   <F label="Branch" optional><input value={form.bank.branch} onChange={(e) => updateBank({ branch: e.target.value })} className={big()} /></F>
                   <F label="Account type">
@@ -474,14 +530,14 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
             )}
             {step === 5 && <Review form={form} docs={docs} required={required} goTo={setStep} errors={errors} />}
           </div>
-          <footer className="flex flex-col-reverse gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <footer className="flex flex-col-reverse gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:mt-2 lg:rounded-b-[16px] lg:bg-subtle/70 lg:px-10 lg:py-6">
             <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>Back</Button>
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted lg:hidden">{saveState.saving ? "Saving…" : saveState.at ? "Saved" : ""}</span>
               {step < STEPS.length - 1 ? (
-                <Button variant="dark" onClick={() => setStep((s) => s + 1)}>Continue</Button>
+                <Button variant="dark" className="lg:h-12 lg:min-w-[160px] lg:px-8" onClick={() => setStep((s) => s + 1)}>Continue</Button>
               ) : (
-                <Button variant="primary" disabled={!!submitting} onClick={() => submit()}>{submitting ?? (view.submittedAt ? "Resubmit for verification" : "Submit for verification")}</Button>
+                <Button variant="primary" className="lg:h-12 lg:min-w-[220px] lg:px-8" disabled={!!submitting} onClick={() => submit()}>{submitting ?? (view.submittedAt ? "Resubmit for verification" : "Submit for verification")}</Button>
               )}
             </div>
           </footer>
@@ -507,16 +563,16 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
   );
 }
 
-const big = (err?: string) => `t-colors h-10 w-full rounded-md border bg-surface px-3 text-md placeholder:text-muted/60 hover:border-muted ${err ? "border-danger" : "border-line-strong"}`;
+const big = (err?: string) => `t-colors h-10 w-full rounded-md border bg-surface px-3 text-md placeholder:text-muted/60 hover:border-muted lg:h-12 lg:rounded-[10px] lg:px-4 lg:shadow-[inset_0_1px_2px_rgba(60,40,20,0.06)] lg:outline-none lg:focus:border-accent lg:focus:ring-4 lg:focus:ring-accent/15 ${err ? "border-danger" : "border-line-strong lg:border-[#cbbcaa]"}`;
 
 function F({ label, hint, optional, error, highlight, children }: { label: string; hint?: string; optional?: boolean; error?: string; highlight?: boolean; children: ReactNode }) {
   return (
     <div className={highlight ? "-mx-3 rounded-md bg-accent-soft px-3 py-2" : ""}>
-      <label className="mb-1.5 block text-sm font-medium">
+      <label className="mb-1.5 block text-sm font-medium lg:mb-2 lg:text-[14px]">
         {label} {optional && <span className="font-normal text-muted">(optional)</span>} {highlight && <Chip tone="attention" className="ml-1">Requested</Chip>}
       </label>
       {children}
-      {error ? <p className="mt-1 text-xs text-danger">{error}</p> : hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
+      {error ? <p className="mt-1 text-xs text-danger lg:mt-1.5">{error}</p> : hint ? <p className="mt-1 text-xs text-muted lg:mt-1.5">{hint}</p> : null}
     </div>
   );
 }

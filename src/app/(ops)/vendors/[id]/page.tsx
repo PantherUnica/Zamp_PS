@@ -55,6 +55,24 @@ const ACTOR: Record<string, { label: string; dot: string }> = {
   reviewer: { label: "Reviewer", dot: "bg-ok" },
 };
 
+/** One plain-language "what now" per stage, so a first-time user knows where to look. */
+const NEXT_STEP: Record<string, { text: string; action?: string; href?: string }> = {
+  lead: { text: "Send the vendor their onboarding link so they can fill in their details.", action: "Send link", href: "#link" },
+  link_ready: { text: "The link is ready but hasn't been sent. Email it to the vendor.", action: "Send link", href: "#link" },
+  link_expired: { text: "The vendor's link has expired. Send them a new one.", action: "Send a new link", href: "#link" },
+  invited: { text: "Waiting for the vendor to open the link and fill in the form. Nothing to do yet." },
+  filling: { text: "The vendor has started the form. Nothing to do until they submit." },
+  verifying: { text: "The agent is checking the submission right now. This takes about 20 seconds." },
+  correction_draft: { text: "The agent drafted a correction email. Read it, edit if needed, and send it.", action: "Review the email", href: "#correction" },
+  needs_correction: { text: "We've asked the vendor to fix something. Verification restarts when they resubmit." },
+  ready: { text: "Every check passed. A reviewer can approve this vendor.", action: "Go to decision", href: "#decide" },
+  in_review: { text: "Some checks were flagged. Read the findings, then decide.", action: "Go to decision", href: "#decide" },
+  high_risk: { text: "The agent found a hard stop. Confirm the rejection or ask the vendor to fix it.", action: "Go to decision", href: "#decide" },
+  error: { text: "Verification couldn't finish. Re-run it from the top of the page." },
+  approved: { text: "Approved. Nothing left to do." },
+  rejected: { text: "Rejected. Nothing left to do." },
+};
+
 export default async function VendorPage({ params, searchParams }: PageProps<"/vendors/[id]">) {
   const me = await requireStaff();
   const { id } = await params;
@@ -117,12 +135,22 @@ export default async function VendorPage({ params, searchParams }: PageProps<"/v
         })}
       </ol>
 
+      {NEXT_STEP[stage.key] && (
+        <div className="glass mb-6 flex flex-col gap-3 rounded-[16px] border-l-4 !border-l-accent px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="label text-accent">Next step</div>
+            <p className="mt-1 text-[15px]">{NEXT_STEP[stage.key].text}</p>
+          </div>
+          {NEXT_STEP[stage.key].href && <a href={NEXT_STEP[stage.key].href} className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-accent px-5 text-[13px] font-semibold uppercase text-white hover:bg-accent-hover">{NEXT_STEP[stage.key].action}</a>}
+        </div>
+      )}
+
       {s?.status === "error" && c.latestRun?.error && <div className="mb-6 rounded-md bg-danger-soft px-4 py-3 text-sm text-danger">Verification failed: {c.latestRun.error}. No decision was made. Re-run it once the cause is fixed.</div>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           {c.draftEmail && (
-            <section aria-label="Correction email to review">
+            <section id="correction" aria-label="Correction email to review" className="scroll-mt-6">
               <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><span className="size-1.5 rounded-full bg-accent" /> Correction email waiting for you</div>
               <EmailComposer email={c.draftEmail as EmailView} highlight />
             </section>
@@ -263,10 +291,10 @@ export default async function VendorPage({ params, searchParams }: PageProps<"/v
               </div>
             </Panel>
           ) : s?.submitted_at && ["awaiting_review", "awaiting_vendor", "error"].includes(s.status) ? (
-            <DecisionPanel vendorId={v.id} refCode={s.ref} legalName={data?.legal_name ?? v.company_name} status={s.status} recommendation={result?.recommendation ?? null} findings={findings} canDecide={canDecide(me)} isOwner={v.owner_id === me.id} />
+            <div id="decide" className="scroll-mt-6"><DecisionPanel vendorId={v.id} refCode={s.ref} legalName={data?.legal_name ?? v.company_name} status={s.status} recommendation={result?.recommendation ?? null} findings={findings} canDecide={canDecide(me)} isOwner={v.owner_id === me.id} /></div>
           ) : null}
 
-          <Panel title="Onboarding link">
+          <Panel id="link" title="Onboarding link" className="scroll-mt-6">
             <InvitePanel vendorId={v.id} hasEmail={Boolean(v.contact_email)} url={url} sentAt={s?.link_sent_at ?? null} expiresAt={s?.link_expires_at ?? null} expired={isPast(s?.link_expires_at)} status={s?.status ?? null} submitted={Boolean(s?.submitted_at)} />
             {c.openRequest && (
               <div className="border-t border-line px-4 py-3">

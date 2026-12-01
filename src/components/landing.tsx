@@ -124,7 +124,7 @@ export function Reveal({ children, className = "", delay = 0 }: { children: Reac
 }
 
 /** Newsletter-style underline field where vendors paste their onboarding link. */
-export function VendorLinkLine({ dark }: { dark?: boolean }) {
+export function VendorLinkLine({ dark, id = dark ? "link-dark" : "link" }: { dark?: boolean; id?: string }) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -137,10 +137,10 @@ export function VendorLinkLine({ dark }: { dark?: boolean }) {
         router.push(`/v/${token}`);
       }}
     >
-      <label htmlFor={dark ? "link-dark" : "link"} className="sr-only">Onboarding link</label>
+      <label htmlFor={id} className="sr-only">Onboarding link</label>
       <div className={`flex items-center border-b ${dark ? "border-white/60 focus-within:border-white" : "border-ink/70 focus-within:border-ink"}`}>
         <input
-          id={dark ? "link-dark" : "link"}
+          id={id}
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
