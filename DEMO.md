@@ -16,7 +16,7 @@
 | 2:30 | Open link → pick the test vendor → **Demo fill** (it walks through all 6 steps) → Submit | "No account. Autosaves. GSTIN, PAN and IFSC are checked as you type; the IFSC is looked up in RBI branch data." |
 | 3:00 | Live run | "AI reads, rules decide, and every check shows where its evidence came from. Registry checks say *not connected*, never *passed*." |
 | 3:30 | As the reviewer: Review queue → Northwind → Approve | "Even a clean case needs a person. Note, acknowledgements, audit trail." Confetti. |
-| 4:00 | **Kestrel** (no cheque) | "Objective issue, so the request was emailed automatically." Show the email → open the link → attach the cheque → resubmit → v2 clears. |
+| 4:00 | **Kestrel** (no cheque) | "Objective issue, so the request was emailed automatically." Show the email → open the link → **Demo fix** (fills correct values and clean documents) → resubmit → v2 clears. Works for any test vendor sent back. |
 | 4:40 | **Brightline** | "The cheque is in another company's name: that needs judgment. The agent drafted a correction; the salesperson edits and sends it." |
 | 5:10 | **Saffron** and **Indus** | "Hidden text in a certificate told the AI to approve; it was flagged instead. A blurry PAN photo got a clearer copy requested." |
 | 5:40 | Emails page, then Overview | "Every email has a status, an author and a retry. Every action is logged." |

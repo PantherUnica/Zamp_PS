@@ -185,7 +185,7 @@ Last full run: **15/15 as expected.**
 | 6 | Open the link → pick a test vendor → **Demo fill** (walks through all 6 steps) → Submit | No account, autosave, live format checks, IFSC looked up in RBI data. |
 | 7 | Watch the **live run** | Eight stages; every check labelled Format / Document / External record / Not connected. |
 | 8 | As the reviewer: **Review queue → Northwind → Approve** | Note required, every flag acknowledged; confetti; decision in the audit trail; approval email sent. |
-| 9 | **Kestrel** (case 2) | Missing cheque → request emailed automatically → vendor attaches it on the same link → v2 clears. |
+| 9 | **Kestrel** (case 2) | Missing cheque → request emailed automatically → open the link → **Demo fix** → resubmit → v2 clears. **Demo fix** works for every test vendor sent back for corrections. |
 | 10 | **Brightline** (case 3) | Judgment needed → agent drafted a correction → salesperson edits and sends it from the vendor page. |
 | 11 | **Saffron** (case 5) and **Indus** (case 6) | A document that tries to approve itself is flagged, not obeyed. A blurry PAN photo gets a clearer copy requested. |
 | 12 | **Emails** page | Every email with status, author and retry; check the `+caseNN` addresses in Gmail. |

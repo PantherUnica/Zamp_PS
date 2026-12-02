@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { decide, stageCrosscheck, stageExternal, stageIntake, stageRead, stageRisk, stageValidate, type EngineContext } from "../src/lib/rules/engine";
 import type { IfscLookup } from "../src/lib/rules/external";
-import { SAMPLE_CASES } from "../src/lib/samples";
+import { SAMPLE_CASES, fixedCase } from "../src/lib/samples";
+import { CONSTITUTIONS } from "../src/lib/india";
 import { fillOffline } from "../src/lib/autofill";
 import { validateGstin, validatePan, validateIfsc, normalizePhone, validateCin, validateLlpin, pincodeMatchesState } from "../src/lib/rules/validators";
 import { EXTRACT_FIELDS, type Extraction, type Finding, type Slot, type SubmissionData } from "../src/lib/types";
@@ -150,6 +151,22 @@ test("blurry GST certificate → clearer copy requested, value not used", () => 
   const d = run("happy", docs);
   assert.ok(codes(d).includes("fixable:UNCLEAR_DOCUMENT"));
   assert.ok(!codes(d).includes("review:GSTIN_DOCUMENT_CONFLICT"));
+});
+test("demo fix: every corrected case has valid, consistent identifiers and its own bank account", () => {
+  const accounts = new Map<string, string>();
+  for (const s of SAMPLE_CASES) {
+    const d = fixedCase(s).data;
+    assert.ok(validateGstin(d.gstin).valid, `${s.id}: GSTIN ${d.gstin}`);
+    assert.ok(validatePan(d.pan).valid, `${s.id}: PAN ${d.pan}`);
+    assert.equal(d.gstin.slice(2, 12), d.pan, `${s.id}: PAN inside GSTIN`);
+    assert.equal(d.gstin.slice(0, 2), d.state, `${s.id}: GSTIN state`);
+    assert.ok(pincodeMatchesState(d.pincode, d.state), `${s.id}: PIN ${d.pincode}`);
+    assert.equal(CONSTITUTIONS.find((c) => c.value === d.constitution)?.panType, d.pan[3], `${s.id}: PAN type`);
+    assert.ok(validateIfsc(d.bank.ifsc).valid && d.bank.ifsc !== "HDFC0009999", `${s.id}: IFSC`);
+    const key = `${d.bank.ifsc}:${d.bank.account_number}`;
+    assert.ok(!accounts.has(key), `${s.id} shares a bank account with ${accounts.get(key)}`);
+    accounts.set(key, s.id);
+  }
 });
 test("auto-fill: fills only empty fields, derives PAN/state/type, never overwrites", () => {
   const empty = { legal_name: "", constitution: "", city: "Pune", state: "", gstin: "", pan: "", contact_email: "", bank: { account_holder: "", ifsc: "" } };

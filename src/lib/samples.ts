@@ -1,4 +1,5 @@
 import type { Slot, SubmissionData } from "@/lib/types";
+import { gstinChecksum } from "@/lib/rules/validators";
 
 /**
  * Prepared demo vendors (fictional companies; real IFSC branches unless the case is about a bad IFSC).
@@ -33,10 +34,14 @@ export interface SampleCase {
   data: SubmissionData;
   docs?: DocVariant;
   files: { slot: Slot; url: string; name: string }[];
+  /** Corrected values for the "Demo fix" in the correction round. Clean documents come from `<case>/fixed/`. */
+  fix?: Partial<Omit<SubmissionData, "bank">> & { bank?: Partial<SubmissionData["bank"]> };
   /** Files the vendor adds when answering a correction request. */
   resubmission?: { slot: Slot; url: string; name: string }[];
 }
 
+/** A valid GSTIN from its first 14 characters (adds the check character). */
+const gst = (first14: string) => first14 + gstinChecksum(first14);
 const f = (dir: string, slot: Slot, name: string) => ({ slot, url: `/samples/${dir}/${name}`, name });
 const standard = (dir: string, inc = "incorporation_certificate.pdf") => [
   f(dir, "gst_certificate", "gst_certificate.pdf"),
@@ -108,6 +113,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "04 · GSTIN from another state and entity · Albion Precision (Tamil Nadu)",
     expect: "GSTIN is Maharashtra's and embeds another PAN; certificate shows a different GSTIN → blocked from clearance",
     check: { rec: "pending", status: "awaiting_review", codes: ["GSTIN_STATE_MISMATCH", "GSTIN_PAN_MISMATCH", "GSTIN_DOCUMENT_CONFLICT"] },
+    fix: { gstin: gst("33AABCA9876M1Z") },
     vendor: { company_name: "Albion Precision Pvt Ltd", contact_name: "Karthik Iyer", contact_phone: "+91 94440 56789", city: "Chennai", supplies: "CNC turned parts" },
     data: company({
       legal_name: "Albion Precision Pvt Ltd", cin: "U29299TN2018PTC123987", supplies: "CNC turned parts", address_line: "45 SIDCO Industrial Estate, Guindy", city: "Chennai", state: "33", pincode: "600032",
@@ -168,6 +174,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "08 · IFSC that looks right but doesn't exist · Deccan Fabtech (Karnataka)",
     expect: "Format passes, RBI branch directory says no such branch → vendor asked to correct it",
     check: { rec: "pending", status: "awaiting_vendor", codes: ["IFSC_NOT_FOUND"] },
+    fix: { bank: { ifsc: "HDFC0000075", branch: "Airport Road, Bangalore" } },
     vendor: { company_name: "Deccan Fabtech Pvt Ltd", contact_name: "Arjun Reddy", contact_phone: "+91 99000 44556", city: "Bengaluru", supplies: "Sheet metal fabrication" },
     data: company({
       legal_name: "Deccan Fabtech Pvt Ltd", cin: "U28112KA2019PTC125544", supplies: "Sheet metal fabrication", address_line: "Plot 88, Peenya Industrial Area", city: "Bengaluru", state: "29", pincode: "560058",
@@ -182,6 +189,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "09 · Bank name doesn't match IFSC · Sahyadri Castings (Maharashtra)",
     expect: "Form says State Bank of India, IFSC belongs to ICICI → vendor asked to check bank details",
     check: { rec: "pending", status: "awaiting_vendor", codes: ["IFSC_BANK_MISMATCH"] },
+    fix: { bank: { bank_name: "ICICI Bank" } },
     vendor: { company_name: "Sahyadri Castings Pvt Ltd", contact_name: "Prakash Kulkarni", contact_phone: "+91 98230 77665", city: "Pune", supplies: "Grey iron castings" },
     data: company({
       legal_name: "Sahyadri Castings Pvt Ltd", cin: "U27310MH2014PTC155320", supplies: "Grey iron castings", address_line: "Survey 21, Chakan MIDC", city: "Pune", state: "27", pincode: "410501",
@@ -196,6 +204,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "10 · PIN code from another state · Garden City Electricals (Karnataka)",
     expect: "Bengaluru address with a Mumbai PIN (4xxxxx) → vendor asked to correct the address",
     check: { rec: "pending", status: "awaiting_vendor", codes: ["PINCODE_STATE_MISMATCH"] },
+    fix: { pincode: "560001" },
     vendor: { company_name: "Garden City Electricals Pvt Ltd", contact_name: "Kavya Shetty", contact_phone: "+91 97411 22334", city: "Bengaluru", supplies: "Switchgear and cabling" },
     data: company({
       legal_name: "Garden City Electricals Pvt Ltd", cin: "U31200KA2018PTC118822", supplies: "Switchgear and cabling", address_line: "44 Infantry Road", city: "Bengaluru", state: "29", pincode: "400001",
@@ -210,6 +219,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "11 · One-character GSTIN typo · Vindhya Steel (Maharashtra)",
     expect: "Check character fails and it no longer matches the certificate → corrections + review",
     check: { rec: "pending", status: "awaiting_review", codes: ["GSTIN_INVALID", "GSTIN_DOCUMENT_CONFLICT"] },
+    fix: { gstin: gst("27AAFCV4471N1Z") },
     vendor: { company_name: "Vindhya Steel Pvt Ltd", contact_name: "Rahul Agarwal", contact_phone: "+91 98190 55667", city: "Mumbai", supplies: "Structural steel sections" },
     data: company({
       legal_name: "Vindhya Steel Pvt Ltd", cin: "U27100MH2013PTC244190", supplies: "Structural steel sections", address_line: "Tulsiani Chambers, Nariman Point", city: "Mumbai", state: "27", pincode: "400021",
@@ -225,6 +235,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "12 · LLP using a company PAN · Northstar Logistics LLP (Gujarat)",
     expect: "LLPs need a firm PAN (4th letter F); this one is a company PAN (C) → needs judgment",
     check: { rec: "pending", status: "awaiting_review", codes: ["PAN_TYPE_MISMATCH"] },
+    fix: { pan: "AAKFN4410Q", gstin: gst("24AAKFN4410Q1Z") },
     vendor: { company_name: "Northstar Logistics LLP", contact_name: "Hetal Patel", contact_phone: "+91 98250 33221", city: "Ahmedabad", supplies: "Freight forwarding and warehousing" },
     data: company({
       legal_name: "Northstar Logistics LLP", constitution: "llp", llpin: "AAC-5678", supplies: "Freight forwarding and warehousing", address_line: "301 Shivalik Plaza, Ambawadi", city: "Ahmedabad", state: "24", pincode: "380006",
@@ -254,6 +265,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "14 · Uses another vendor's bank account · Orion Trading (Karnataka)",
     expect: "Same account as Northwind under a different name → flagged; once Northwind is approved it becomes a hard stop",
     check: { rec: "pending", status: "awaiting_review", codes: ["SHARED_IDENTIFIER"] },
+    fix: { bank: { account_number: "50200098761234" } },
     vendor: { company_name: "Orion Trading Pvt Ltd", contact_name: "Imran Khan", contact_phone: "+91 99860 12121", city: "Bengaluru", supplies: "Electronic components trading" },
     data: company({
       legal_name: "Orion Trading Pvt Ltd", cin: "U51909KA2021PTC150003", supplies: "Electronic components trading", address_line: "3rd Cross, Shivajinagar", city: "Bengaluru", state: "29", pincode: "560051",
@@ -268,6 +280,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     label: "15 · Sole proprietor, account in shop name · Lakshmi Hardware (Tamil Nadu)",
     expect: "Grey area: GST/PAN in the owner's name, cheque in the shop's name → a person decides",
     check: { rec: "pending", status: "awaiting_review", codes: ["BANK_NAME_MISMATCH"] },
+    fix: { bank: { account_holder: "Lakshmi Narayanan R" } },
     vendor: { company_name: "Lakshmi Hardware", contact_name: "R. Lakshmi Narayanan", contact_phone: "+91 94432 55667", city: "Madurai", supplies: "Hardware, tools and fittings" },
     data: company({
       legal_name: "Lakshmi Narayanan R", trade_name: "Lakshmi Hardware", constitution: "proprietorship", supplies: "Hardware, tools and fittings", address_line: "112 West Masi Street", city: "Madurai", state: "33", pincode: "625001",
@@ -279,3 +292,19 @@ export const SAMPLE_CASES: SampleCase[] = [
 ];
 
 export const sampleFor = (companyName: string | null | undefined) => SAMPLE_CASES.find((s) => s.vendor.company_name === companyName);
+
+/**
+ * The corrected version of a case, for the correction round: `fix` applied over the original
+ * data, and clean documents from `<case>/fixed/` (a GST certificate instead of the electricity
+ * bill, and a cheque when the original had none).
+ */
+export function fixedCase(s: SampleCase): { data: SubmissionData; files: SampleCase["files"] } {
+  const data = { ...s.data, ...s.fix, bank: { ...s.data.bank, ...s.fix?.bank } } as SubmissionData;
+  const dir = s.files[0].url.split("/")[2];
+  const files = s.files.map((x) => {
+    const name = x.name === "electricity_bill.pdf" ? "gst_certificate.pdf" : x.name;
+    return { slot: x.slot, name, url: `/samples/${dir}/fixed/${name}` };
+  });
+  if (!files.some((x) => x.slot === "bank_proof")) files.push({ slot: "bank_proof", name: "cancelled_cheque.pdf", url: `/samples/${dir}/fixed/cancelled_cheque.pdf` });
+  return { data, files };
+}

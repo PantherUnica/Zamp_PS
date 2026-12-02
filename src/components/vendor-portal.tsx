@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { browserClient } from "@/lib/supabase/browser";
 import { ACCOUNT_TYPES, CONSTITUTIONS, DOCS, isCompany, requiredSlots, STATES } from "@/lib/india";
 import { ALLOWED_MIME, MAX_FILE_BYTES, fieldHint, submissionDataSchema } from "@/lib/schema";
-import { SAMPLE_CASES, sampleFor } from "@/lib/samples";
+import { SAMPLE_CASES, fixedCase, sampleFor } from "@/lib/samples";
 import { fillOffline } from "@/lib/autofill";
 import { SLOTS, type Constitution, type Slot } from "@/lib/types";
 import { Alert, Check, FileIcon, Lock, Spark, Upload } from "./icons";
@@ -321,29 +321,29 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
     const pause = () => new Promise((r) => setTimeout(r, 1100));
     setSubmitting("Loading demo data…");
     setSubmitError(null);
+    // First round: the case as written (with its planted problem). Correction round: the fixed version.
+    const src = round === "first" ? { data: s.data, files: s.files } : fixedCase(s);
     try {
-      if (round === "first") {
-        // Keep the invited email so demo emails still reach the real inbox.
-        const next = toForm({ ...s.data, contact_email: form.contact_email || s.data.contact_email });
-        dirty.current = true;
-        setForm(next);
-        setConfirmAcct(next.bank.account_number);
-        setErrors({});
-        for (let i = 0; i < 4; i++) {
-          setStep(i);
-          setDemoMsg(`Step ${i + 1} of 6 · ${STEPS[i].label} filled`);
-          await pause();
-        }
+      // Keep the invited email so demo emails still reach the real inbox.
+      const next = toForm({ ...src.data, contact_email: form.contact_email || src.data.contact_email });
+      dirty.current = true;
+      setForm(next);
+      setConfirmAcct(next.bank.account_number);
+      setErrors({});
+      for (let i = 0; i < 4; i++) {
+        setStep(i);
+        setDemoMsg(`Step ${i + 1} of 6 · ${STEPS[i].label} ${round === "first" ? "filled" : "corrected"}`);
+        await pause();
       }
       setStep(4);
-      for (const f of round === "first" ? s.files : s.resubmission ?? []) {
+      for (const f of src.files) {
         setDemoMsg(`Step 5 of 6 · uploading ${f.name}`);
         const blob = await (await fetch(f.url)).blob();
         await uploadFile(f.slot, new File([blob], f.name, { type: "application/pdf" }));
       }
       await pause();
       setStep(5);
-      setDemoMsg(`Done: ${s.label}. Review the details, then press Submit for verification.`);
+      setDemoMsg(round === "first" ? `Done: ${s.label}. Review the details, then press Submit for verification.` : "Corrected values and clean documents are in. Review, then press Resubmit for verification.");
     } catch (e) {
       setDemoMsg(null);
       setSubmitError(e instanceof Error ? e.message : "Demo load failed");
@@ -392,11 +392,11 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
           </section>
         )}
 
-        {view.demo && (!view.submittedAt || sample?.resubmission) && (
+        {view.demo && (!view.submittedAt || sample) && (
           <div className="mb-4 flex flex-col gap-3 rounded-[16px] border-2 border-dashed border-accent-line bg-white/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-sm font-semibold"><span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Demo</span> Fill all 6 steps with a test vendor</div>
-              <p className="mt-0.5 text-xs text-ink-2" aria-live="polite">{demoMsg ?? (view.submittedAt ? "Attach the file this test vendor was asked to fix, then resubmit." : "Walks through every page, uploads the sample documents and stops at Review and submit.")}</p>
+              <div className="flex items-center gap-2 text-sm font-semibold"><span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Demo</span> {view.submittedAt ? "Fix everything with correct values" : "Fill all 6 steps with a test vendor"}</div>
+              <p className="mt-0.5 text-xs text-ink-2" aria-live="polite">{demoMsg ?? (view.submittedAt ? "Fills the corrected values for this test vendor, swaps in clean documents and stops at Review." : "Walks through every page, uploads the sample documents and stops at Review and submit.")}</p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
               {!view.submittedAt && (
@@ -405,7 +405,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
                 </select>
               )}
               <Button variant="dark" size="sm" disabled={!!submitting} onClick={() => (view.submittedAt && sample ? fillDemo(sample.id, "fix") : fillDemo(demoId, "first"))}>
-                {submitting ? "Filling…" : view.submittedAt ? "Attach demo fix" : "Demo fill"}
+                {submitting ? "Filling…" : view.submittedAt ? "Demo fix" : "Demo fill"}
               </Button>
             </div>
           </div>

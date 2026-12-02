@@ -5,7 +5,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib";
 import sharp from "sharp";
-import { SAMPLE_CASES } from "../src/lib/samples";
+import { SAMPLE_CASES, fixedCase, type DocVariant, type SampleCase } from "../src/lib/samples";
+import type { SubmissionData } from "../src/lib/types";
 import { stateName } from "../src/lib/india";
 
 const OUT = join(process.cwd(), "public", "samples");
@@ -203,10 +204,17 @@ async function main() {
   rmSync(OUT, { recursive: true, force: true });
   console.log("Generating sample documents:");
   for (const s of SAMPLE_CASES) {
-    const d = s.data;
-    const v = s.docs ?? {};
     const dir = s.files[0].url.split("/")[2];
-    const names = new Set([...s.files, ...(s.resubmission ?? [])].map((x) => x.name));
+    await generate(s, dir, s.data, s.docs ?? {}, new Set([...s.files, ...(s.resubmission ?? [])].map((x) => x.name)));
+    // Clean set for the correction round's "Demo fix": corrected data, none of the planted problems.
+    const fixed = fixedCase(s);
+    await generate(s, `${dir}/fixed`, fixed.data, {}, new Set(fixed.files.map((x) => x.name)));
+  }
+  console.log(`Done. Dated documents are relative to ${daysAgo(0)}; re-run before a demo.`);
+}
+
+async function generate(s: SampleCase, dir: string, d: SubmissionData, v: DocVariant, names: Set<string>) {
+  {
     const legal = d.legal_name.replace(/Pvt Ltd$/, "Private Limited");
     const address = `${d.address_line}, ${d.city}, ${stateName(d.state)} ${d.pincode}`;
     const b = BANK[d.bank.ifsc];
@@ -243,7 +251,6 @@ async function main() {
       });
     }
   }
-  console.log(`Done. Dated documents are relative to ${daysAgo(0)}; re-run before a demo.`);
 }
 
 main().catch((e) => {
