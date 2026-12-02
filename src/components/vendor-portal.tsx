@@ -24,6 +24,8 @@ interface PortalView {
   expired: boolean;
   expiresAt: string | null;
   staffMode: boolean;
+  /** Show the demo filler: staff, local dev, or DEMO_MODE=true. Never for real vendors in production. */
+  demo?: boolean;
   documents: { id: string; slot: Slot; file_name: string; size_bytes: number; version: number; isNew: boolean }[];
   request: { items: { code: string; title: string; action: string; slot?: string; field?: string }[]; created_at: string } | null;
   run: { status: string; stages: { key: string; label: string; status: string }[] } | null;
@@ -162,6 +164,8 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
   const [ifscInfo, setIfscInfo] = useState<string | null>(null);
   const [autoMsg, setAutoMsg] = useState<string | null>(null);
   const [autoBusy, setAutoBusy] = useState(false);
+  const [demoId, setDemoId] = useState(() => sampleFor(view.company)?.id ?? SAMPLE_CASES[0].id);
+  const [demoMsg, setDemoMsg] = useState<string | null>(null);
   const dirty = useRef(false);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -314,20 +318,34 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
   async function fillDemo(sampleId: string, round: "first" | "fix") {
     const s = SAMPLE_CASES.find((x) => x.id === sampleId);
     if (!s) return;
+    const pause = () => new Promise((r) => setTimeout(r, 1100));
     setSubmitting("Loading demo data…");
+    setSubmitError(null);
     try {
       if (round === "first") {
+        // Keep the invited email so demo emails still reach the real inbox.
         const next = toForm({ ...s.data, contact_email: form.contact_email || s.data.contact_email });
         dirty.current = true;
         setForm(next);
         setConfirmAcct(next.bank.account_number);
+        setErrors({});
+        for (let i = 0; i < 4; i++) {
+          setStep(i);
+          setDemoMsg(`Step ${i + 1} of 6 · ${STEPS[i].label} filled`);
+          await pause();
+        }
       }
+      setStep(4);
       for (const f of round === "first" ? s.files : s.resubmission ?? []) {
+        setDemoMsg(`Step 5 of 6 · uploading ${f.name}`);
         const blob = await (await fetch(f.url)).blob();
         await uploadFile(f.slot, new File([blob], f.name, { type: "application/pdf" }));
       }
-      setStep(round === "first" ? 5 : 4);
+      await pause();
+      setStep(5);
+      setDemoMsg(`Done: ${s.label}. Review the details, then press Submit for verification.`);
     } catch (e) {
+      setDemoMsg(null);
       setSubmitError(e instanceof Error ? e.message : "Demo load failed");
     } finally {
       setSubmitting(null);
@@ -360,19 +378,7 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
           </span>
           {view.expiresAt && <span className="mt-1 block">Link valid until {fmtDate(view.expiresAt)}</span>}
         </p>
-        {view.staffMode && (
-          <div className="mt-4 rounded-md border border-dashed border-line-strong p-3 text-xs">
-            <div className="font-medium text-ink-2">Staff view · demo helpers</div>
-            <p className="mt-1 text-muted">You are signed in, so your actions are logged as staff.</p>
-            {!view.submittedAt && (
-              <select defaultValue={sample?.id ?? ""} onChange={(e) => e.target.value && fillDemo(e.target.value, "first")} className="mt-2 h-8 w-full rounded-md border border-line-strong bg-surface px-2" aria-label="Fill demo details">
-                <option value="" disabled>Fill demo details…</option>
-                {SAMPLE_CASES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-            )}
-            {view.submittedAt && sample?.resubmission && <Button size="sm" className="mt-2 w-full" onClick={() => fillDemo(sample.id, "fix")}>Attach requested demo file</Button>}
-          </div>
-        )}
+        {view.staffMode && <p className="mt-4 hidden text-xs text-muted lg:block">You are signed in, so your actions are logged as staff.</p>}
       </aside>
 
       <div className="min-w-0">
@@ -384,6 +390,25 @@ function PortalForm({ token, view, onSubmitted }: { token: string; view: PortalV
             </ol>
             <p className="mt-3 text-xs text-ink-2">Everything else is already saved. Change only what is listed, then resubmit.</p>
           </section>
+        )}
+
+        {view.demo && (!view.submittedAt || sample?.resubmission) && (
+          <div className="mb-4 flex flex-col gap-3 rounded-[16px] border-2 border-dashed border-accent-line bg-white/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-sm font-semibold"><span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Demo</span> Fill all 6 steps with a test vendor</div>
+              <p className="mt-0.5 text-xs text-ink-2" aria-live="polite">{demoMsg ?? (view.submittedAt ? "Attach the file this test vendor was asked to fix, then resubmit." : "Walks through every page, uploads the sample documents and stops at Review and submit.")}</p>
+            </div>
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
+              {!view.submittedAt && (
+                <select value={demoId} onChange={(e) => setDemoId(e.target.value)} disabled={!!submitting} aria-label="Test vendor" className="h-8 max-w-[260px] rounded-md border border-line-strong bg-white px-2 text-xs">
+                  {SAMPLE_CASES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              )}
+              <Button variant="dark" size="sm" disabled={!!submitting} onClick={() => (view.submittedAt && sample ? fillDemo(sample.id, "fix") : fillDemo(demoId, "first"))}>
+                {submitting ? "Filling…" : view.submittedAt ? "Attach demo fix" : "Demo fill"}
+              </Button>
+            </div>
+          </div>
         )}
 
         <div className="glass mb-4 flex flex-col gap-3 rounded-[16px] bg-gradient-to-r from-accent-soft/80 to-white/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">

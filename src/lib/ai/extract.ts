@@ -1,9 +1,9 @@
 import "server-only";
-import OpenAI from "openai";
 import { z } from "zod";
 import { serverEnv } from "@/lib/env";
 import { DOCS } from "@/lib/india";
 import { EXTRACT_FIELDS, type Extraction, type Slot } from "@/lib/types";
+import { generateJson } from "./gemini";
 
 /**
  * AI reads; it never decides. Turns one uploaded file into typed fields with per-field
@@ -74,41 +74,19 @@ Extraction rules:
 - state: Indian state name as printed. issue_date / expiry_date: YYYY-MM-DD.
 - notes: one short sentence for a reviewer (quality, stamps, anything odd). Empty string if nothing.`;
 
-let client: OpenAI | null = null;
-export function openai() {
-  client ??= new OpenAI({ apiKey: serverEnv.openaiKey(), timeout: 120_000, maxRetries: 1 });
-  return client;
-}
-
-export function modelOptions(model: string) {
-  return /^(gpt-5|o\d)/.test(model) ? { reasoning: { effort: "low" as const } } : { temperature: 0 };
-}
-
 export async function extractDocument(input: { documentId: string; slot: Slot; fileName: string; mimeType: string; bytes: ArrayBuffer }): Promise<Extraction> {
   const base = { document_id: input.documentId, slot: input.slot, file_name: input.fileName };
   const b64 = Buffer.from(input.bytes).toString("base64");
-  const model = serverEnv.openaiModel();
-  const fileItem =
-    input.mimeType === "application/pdf"
-      ? { type: "input_file" as const, filename: input.fileName, file_data: `data:application/pdf;base64,${b64}` }
-      : { type: "input_image" as const, image_url: `data:${input.mimeType};base64,${b64}`, detail: "high" as const };
   try {
-    const res = await openai().responses.create({
-      model,
-      ...modelOptions(model),
-      input: [
-        { role: "system", content: SYSTEM },
-        {
-          role: "user",
-          content: [
-            { type: "input_text", text: `The vendor uploaded this file as: "${DOCS[input.slot].label}". Classify it and extract the fields.` },
-            fileItem,
-          ],
-        },
+    const raw = await generateJson<unknown>({
+      system: SYSTEM,
+      parts: [
+        { text: `The vendor uploaded this file as: "${DOCS[input.slot].label}". Classify it and extract the fields.` },
+        { inlineData: { mimeType: input.mimeType, data: b64 } },
       ],
-      text: { format: { type: "json_schema", name: "document_extraction", schema: JSON_SCHEMA, strict: true } },
+      schema: JSON_SCHEMA,
     });
-    const parsed = parsedSchema.parse(JSON.parse(res.output_text));
+    const parsed = parsedSchema.parse(raw);
     return { ...base, ...parsed, fields: parsed.fields as Extraction["fields"] };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -126,5 +104,5 @@ export async function extractDocument(input: { documentId: string; slot: Slot; f
 }
 
 export function extractionModel() {
-  return serverEnv.openaiModel();
+  return serverEnv.geminiModel();
 }

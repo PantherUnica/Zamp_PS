@@ -47,6 +47,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/v/[token]">) {
       expired: linkExpired(sub),
       expiresAt: sub.link_expires_at,
       staffMode: Boolean(staff),
+      // Demo filler: never shown to real vendors in production unless DEMO_MODE=true is set.
+      demo: Boolean(staff) || process.env.DEMO_MODE === "true" || process.env.NODE_ENV !== "production",
       documents: docs.map((d) => ({ id: d.id, slot: d.slot, file_name: d.file_name, size_bytes: d.size_bytes, version: d.version, isNew: d.version === version && Boolean(sub.submitted_at) })),
       request: req?.[0] ?? null,
       run: run?.[0] ? { status: run[0].status, stages } : null,

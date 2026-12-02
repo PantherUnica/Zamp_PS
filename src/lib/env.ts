@@ -10,8 +10,10 @@ export const serverEnv = {
   supabaseUrl: () => required("NEXT_PUBLIC_SUPABASE_URL"),
   supabaseAnonKey: () => required("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   serviceRoleKey: () => required("SUPABASE_SERVICE_ROLE_KEY"),
-  openaiKey: () => required("OPENAI_API_KEY"),
-  openaiModel: () => process.env.OPENAI_MODEL || "gpt-5.4-mini",
+  geminiKey: () => required("GEMINI_API_KEY"),
+  geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash",
+  /** Minimum gap between Gemini request starts. Default ≈ 9 requests/minute, under free-tier limits. */
+  geminiMinIntervalMs: () => Number(process.env.GEMINI_MIN_INTERVAL_MS ?? 6500),
   gmailUser: () => process.env.GMAIL_USER || "",
   gmailPassword: () => (process.env.GMAIL_APP_PASSWORD || "").replace(/\s/g, ""),
   emailFromName: () => process.env.EMAIL_FROM_NAME || "Vendor Onboarding",

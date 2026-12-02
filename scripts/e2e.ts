@@ -1,5 +1,5 @@
 // End-to-end check against a running app (npm run dev / npm start) with your real Supabase,
-// OpenAI and Gmail. For each demo vendor it creates the vendor + magic link directly in the
+// Gemini and Gmail. For each demo vendor it creates the vendor + magic link directly in the
 // database (the staff step), then drives the PUBLIC vendor-portal APIs exactly like the browser:
 // save draft → upload PDFs to signed URLs → confirm → submit → wait for the agent → check the
 // persisted outcome and the emails. Edge 1 then resubmits with the missing cheque.

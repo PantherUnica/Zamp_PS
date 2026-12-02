@@ -1,9 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { serverEnv } from "@/lib/env";
 import type { RequestItem } from "@/lib/messages";
 import { compose, type Composed } from "@/lib/email/templates";
-import { modelOptions, openai } from "./extract";
+import { generateJson } from "./gemini";
 
 /**
  * Agent-written correction email. The agent only chooses wording: the list of issues comes from
@@ -45,15 +44,11 @@ export async function draftCorrectionEmail(o: {
   const fallback = compose.correction(o);
   if (!o.items.length) return { content: fallback, byAgent: false };
   try {
-    const model = serverEnv.openaiModel();
-    const res = await openai().responses.create({
-      model,
-      ...modelOptions(model),
-      input: [
-        { role: "system", content: SYSTEM },
+    const raw = await generateJson<unknown>({
+      system: SYSTEM,
+      parts: [
         {
-          role: "user",
-          content: JSON.stringify({
+          text: JSON.stringify({
             contact_name: o.contactName || null,
             company: o.company,
             reference: o.ref,
@@ -62,9 +57,9 @@ export async function draftCorrectionEmail(o: {
           }),
         },
       ],
-      text: { format: { type: "json_schema", name: "correction_email", schema: SCHEMA, strict: true } },
+      schema: SCHEMA,
     });
-    const p = parsed.parse(JSON.parse(res.output_text));
+    const p = parsed.parse(raw);
     if (p.items.length !== o.items.length) return { content: fallback, byAgent: false };
     const sign = o.ownerName ? `\n\nRegards,\n${o.ownerName}` : "";
     return {

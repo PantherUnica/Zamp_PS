@@ -2,7 +2,7 @@
 // Traps: Hinglish, two vendor speakers, a self-corrected email, a GSTIN registered in another state,
 // a spoken PAN with transposed digits, a third-party bank account request, an "insider" offering to
 // skip checks, and an instruction aimed at whoever writes the minutes.
-// Usage: npm run test:transcript   (needs OPENAI_API_KEY in .env; writes nothing to the database)
+// Usage: npm run test:transcript   (needs GEMINI_API_KEY in .env; writes nothing to the database)
 import { config } from "dotenv";
 
 config({ path: [".env.local", ".env"], quiet: true });

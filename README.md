@@ -2,7 +2,7 @@
 
 From the first sales call to an approved, verified supplier. An AI agent reads the vendor's documents and calls; deterministic rules check every number; a person always makes the final decision.
 
-![Flow](https://img.shields.io/badge/flow-call%20%E2%86%92%20link%20%E2%86%92%20verify%20%E2%86%92%20approve-ea580c) ![Stack](https://img.shields.io/badge/stack-Next.js%2016%20%C2%B7%20Supabase%20%C2%B7%20OpenAI%20%C2%B7%20Gmail-4d7a35)
+![Flow](https://img.shields.io/badge/flow-call%20%E2%86%92%20link%20%E2%86%92%20verify%20%E2%86%92%20approve-ea580c) ![Stack](https://img.shields.io/badge/stack-Next.js%2016%20%C2%B7%20Supabase%20%C2%B7%20Gemini%20%C2%B7%20Gmail-4d7a35)
 
 ---
 
@@ -38,7 +38,7 @@ From the first sales call to an approved, verified supplier. An AI agent reads t
 
 - Node.js 20 or newer
 - A Supabase project (cloud, no Docker needed)
-- An OpenAI API key
+- A Google Gemini API key
 - A Gmail account with 2-Step Verification turned on
 
 ### 1. Install
@@ -63,12 +63,14 @@ Copy `.env.example` to `.env` and fill in:
 | Variable | Where to get it |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API |
-| `OPENAI_API_KEY` | platform.openai.com → API keys |
-| `OPENAI_MODEL` | Optional, defaults to `gpt-5.4-mini` |
+| `GEMINI_API_KEY` | Google AI Studio → **Get API key** |
+| `GEMINI_MODEL` | Optional, defaults to `gemini-3.5-flash` (stable; newer models are often overloaded) |
+| `GEMINI_MIN_INTERVAL_MS` | Optional. Gap between AI requests, default 6500 (≈ 9 per minute, under free-tier limits). Rate-limited requests are retried automatically |
 | `GMAIL_USER` | Your Gmail address |
 | `GMAIL_APP_PASSWORD` | Google Account → Security → **App passwords** (16 characters, needs 2-Step Verification) |
 | `EMAIL_FROM_NAME` | Sender name shown in the inbox |
 | `APP_URL` | `http://localhost:3000` locally, your Vercel URL in production |
+| `DEMO_MODE` | Optional. `true` shows the **Demo fill** bar on vendor links in production. It is always shown locally and to signed-in staff |
 
 `.env` is git-ignored. Never commit it.
 
@@ -127,7 +129,7 @@ Gmail accepting a message is recorded as *Sent*; bounces are not tracked. If Gma
 ```bash
 npm run test:rules        # 13 deterministic rule tests, no network
 npm run test:transcript   # the hard call transcript through the real AI, 15 expectations
-npm run test:e2e          # all 15 vendor cases through the running app with real Supabase, OpenAI and Gmail
+npm run test:e2e          # all 15 vendor cases through the running app with real Supabase, Gemini and Gmail
 E2E_ONLY=5,6 npm run test:e2e   # just some cases (only those are cleared and recreated)
 npm run build
 ```
@@ -180,7 +182,7 @@ Last full run: **15/15 as expected.**
 | 3 | **Calls → Log a call → Demo transcript → Log call and analyse** | Vendor details with quotes, score, objections, coaching, and a risk flag (payments to a sister company). **Apply** creates the vendor. |
 | 4 | **Calls → Log a call → Hard test call → Log call and analyse** | It uses the corrected email, records the PAN as heard, and flags the third-party account, the "skip checks" insider and the pre-approval request. Rules add: the GSTIN check character is wrong and the PAN doesn't match the GSTIN. |
 | 5 | **New vendor → Demo vendor… → Northwind → Create and send link** | The invite arrives in Gmail. |
-| 6 | Open the link → **Fill demo details** → Submit | No account, autosave, live format checks, IFSC looked up in RBI data. |
+| 6 | Open the link → pick a test vendor → **Demo fill** (walks through all 6 steps) → Submit | No account, autosave, live format checks, IFSC looked up in RBI data. |
 | 7 | Watch the **live run** | Eight stages; every check labelled Format / Document / External record / Not connected. |
 | 8 | As the reviewer: **Review queue → Northwind → Approve** | Note required, every flag acknowledged; confetti; decision in the audit trail; approval email sent. |
 | 9 | **Kestrel** (case 2) | Missing cheque → request emailed automatically → vendor attaches it on the same link → v2 clears. |

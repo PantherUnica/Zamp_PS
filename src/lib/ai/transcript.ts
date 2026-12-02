@@ -3,7 +3,7 @@ import { serverEnv } from "@/lib/env";
 import type { CallAnalysis } from "@/lib/types";
 import { stateByCode } from "@/lib/india";
 import { compact, gstinParts, validateGstin } from "@/lib/rules/validators";
-import { modelOptions, openai } from "./extract";
+import { generateJson } from "./gemini";
 
 const valueWithEvidence = {
   type: "object",
@@ -73,17 +73,12 @@ Rules:
 - summary: 2–3 sentences.`;
 
 export async function analyzeTranscript(transcript: string, ctx: { today: string; knownVendor?: string | null }): Promise<{ analysis: CallAnalysis; model: string }> {
-  const model = serverEnv.openaiModel();
-  const res = await openai().responses.create({
-    model,
-    ...modelOptions(model),
-    input: [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: `Today is ${ctx.today}.${ctx.knownVendor ? ` The call is believed to be with: ${ctx.knownVendor}.` : ""}\n\nTranscript:\n"""\n${transcript.slice(0, 60_000)}\n"""` },
-    ],
-    text: { format: { type: "json_schema", name: "call_analysis", schema: SCHEMA, strict: true } },
+  const model = serverEnv.geminiModel();
+  const analysis = await generateJson<CallAnalysis>({
+    system: SYSTEM,
+    parts: [{ text: `Today is ${ctx.today}.${ctx.knownVendor ? ` The call is believed to be with: ${ctx.knownVendor}.` : ""}\n\nTranscript:\n"""\n${transcript.slice(0, 60_000)}\n"""` }],
+    schema: SCHEMA,
   });
-  const analysis = JSON.parse(res.output_text) as CallAnalysis;
   analysis.intelligence.score = Math.max(1, Math.min(10, Math.round(analysis.intelligence.score)));
   analysis.risk_signals.push(...identifierSignals(analysis));
   return { analysis, model };
